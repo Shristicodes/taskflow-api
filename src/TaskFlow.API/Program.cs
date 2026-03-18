@@ -1,8 +1,21 @@
+using Microsoft.EntityFrameworkCore;
+using TaskFlow.Application.Interfaces;
+using TaskFlow.Domain.Entities;
+using TaskFlow.Infrastructure.Data;
+using TaskFlow.Infrastructure.Repositories;
+
 var builder = WebApplication.CreateBuilder(args);
 
 // Add services to the container.
 // Learn more about configuring OpenAPI at https://aka.ms/aspnet/openapi
 builder.Services.AddOpenApi();
+
+builder.Services.AddDbContext<AppDbContext>(options =>
+    options.UseNpgsql(builder.Configuration.GetConnectionString("DefaultConnection")));
+
+// Repository registrations
+builder.Services.AddScoped<IUserRepository, UserRepository>();
+builder.Services.AddScoped<ITaskRepository, TaskRepository>();
 
 var app = builder.Build();
 
@@ -18,6 +31,32 @@ var summaries = new[]
 {
     "Freezing", "Bracing", "Chilly", "Cool", "Mild", "Warm", "Balmy", "Hot", "Sweltering", "Scorching"
 };
+
+// Seed test data
+using (var scope = app.Services.CreateScope())
+{
+    var userRepo = scope.ServiceProvider.GetRequiredService<IUserRepository>();
+
+    var existingUser = await userRepo.GetByEmailAsync("test@taskflow.com");
+
+    if (existingUser == null)
+    {
+        await userRepo.AddAsync(new User
+        {
+            Id = Guid.NewGuid(),
+            Email = "test@taskflow.com",
+            Name = "Test User",
+            PasswordHash = "placeholder", // Day 4 replaces this with BCrypt
+            CreatedAt = DateTime.UtcNow
+        });
+
+        Console.WriteLine("✅ Seed user created: test@taskflow.com");
+    }
+    else
+    {
+        Console.WriteLine("ℹ️ Seed user already exists, skipping.");
+    }
+}
 
 app.MapGet("/weatherforecast", () =>
 {
